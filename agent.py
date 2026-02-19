@@ -3,9 +3,10 @@
 Green Network Audit Agent
 Runs the scanner locally and syncs with Supabase.
 Modes:
-  - One-shot: python agent.py scan        (scan once, push, exit)
-  - Daemon:   python agent.py watch       (poll for remote requests)
-  - Local:    python agent.py local       (scan once, save locally only)
+  - One-shot: python agent.py scan          (scan once, push, exit)
+  - Lite:     python agent.py scan --lite   (no nmap needed)
+  - Daemon:   python agent.py watch         (poll for remote requests)
+  - Local:    python agent.py local         (scan once, save locally only)
 """
 import sys
 import time
@@ -14,7 +15,6 @@ import traceback
 from config import AGENT_ID, POLL_INTERVAL
 from scanner import (
     detect_network_range,
-    scan_network,
     estimate_hue_power,
     print_power_summary,
     save_results,
@@ -28,12 +28,19 @@ from supabase_sync import (
     push_scan_result,
 )
 
+LITE_MODE = "--lite" in sys.argv
+
 
 def run_scan(request_id=None):
     network = NETWORK_RANGE or detect_network_range()
     print(f"[agent] Scanning {network} ...")
 
-    devices = scan_network(network)
+    if LITE_MODE:
+        from lite_scanner import scan_network_lite
+        devices = scan_network_lite(network)
+    else:
+        from scanner import scan_network
+        devices = scan_network(network)
 
     hue_bridges = [d for d in devices if d["device_type"] == "hue_bridge"]
     hue_data = None
@@ -49,14 +56,16 @@ def run_scan(request_id=None):
 
 def cmd_scan():
     """One-shot: scan, push to cloud, exit."""
-    print(f"[agent] Mode: one-shot scan (agent_id={AGENT_ID})")
+    mode = "lite (no nmap)" if LITE_MODE else "full (nmap)"
+    print(f"[agent] Mode: one-shot scan [{mode}] (agent_id={AGENT_ID})")
     run_scan()
     print("[agent] Done.")
 
 
 def cmd_watch():
     """Daemon: poll Supabase for scan requests."""
-    print(f"[agent] Mode: watching for requests (agent_id={AGENT_ID})")
+    mode = "lite" if LITE_MODE else "full"
+    print(f"[agent] Mode: watching for requests [{mode}] (agent_id={AGENT_ID})")
     print(f"[agent] Polling every {POLL_INTERVAL}s. Press Ctrl+C to stop.\n")
 
     while True:
@@ -87,17 +96,19 @@ def cmd_watch():
 def cmd_local():
     """Local-only: scan and save to disk, no cloud sync."""
     from scanner import main as scanner_main
-    print(f"[agent] Mode: local only")
+    print("[agent] Mode: local only")
     scanner_main()
 
 
 def main():
-    usage = "Usage: python agent.py [scan|watch|local]"
+    usage = "Usage: python agent.py [scan|watch|local] [--lite]"
     if len(sys.argv) < 2:
         print(usage)
-        print("  scan   - Scan once and push results to Supabase")
-        print("  watch  - Poll Supabase for scan requests (daemon mode)")
-        print("  local  - Scan once, save locally only (no cloud)")
+        print("  scan         - Scan once and push results to Supabase")
+        print("  scan --lite  - Same but using ARP+ping (no nmap needed)")
+        print("  watch        - Poll Supabase for scan requests (daemon mode)")
+        print("  watch --lite - Same but using ARP+ping for scans")
+        print("  local        - Scan once, save locally only (no cloud)")
         sys.exit(1)
 
     cmd = sys.argv[1].lower()
