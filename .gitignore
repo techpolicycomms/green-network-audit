@@ -1,0 +1,31 @@
+# Environment files with secrets
+.env
+.env.local
+.env.production
+
+# Hue Bridge API key
+.hue_api_key
+
+# Scan results (optional, can be large)
+results/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+.docker/
+
+# IDE
+.vscode/
+.idea/

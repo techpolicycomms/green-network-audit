@@ -1,0 +1,7 @@
+services:
+  agent:
+    build: .
+    network_mode: host
+    env_file: .env
+    command: ["watch"]
+    restart: unless-stopped
